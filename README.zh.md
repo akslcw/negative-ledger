@@ -1,5 +1,8 @@
 # negative-ledger
 
+[![CI](https://github.com/akslcw/negative-ledger/actions/workflows/ci.yml/badge.svg)](https://github.com/akslcw/negative-ledger/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/@akslcw/dsh-negative-ledger?style=flat-square&logo=npm)](https://www.npmjs.com/package/@akslcw/dsh-negative-ledger)
+
 给编码 Agent 用的**证据约束负知识门禁（Negative-Knowledge Gate）**。它只记录**已被证伪的路径**——失败的命令、不存在的文件、不可用的补丁、暂时不可用的外部 API——连同结论背后的证据以及何时允许重试。环境证据一旦变化，结论自动失效。
 
 [English](README.md) · npm 包名：`@akslcw/dsh-negative-ledger`
@@ -93,6 +96,22 @@ ledger: 24.0 KiB · oldest 12m · last update 45s
 - **显式命令依赖（`commandDependencies`）**：声明命令依赖的文件后，前提变化可提前解锁重试，无需死等 TTL。
 - **Fail-open 熔断与总开关**：`failOpenTimeoutMs`（100ms）、熔断器（连续 3 次失败冷却 30s）以及 `DSH_NEGATIVE_LEDGER_DISABLED=1` / `enabled: false`，账本自身故障绝不拖垮宿主。
 - **亚 2ms 延迟**：10,000 条事实时 SQLite 点查与记账 p95 **< 2ms**，`fs/observed` 后台失效 **0.049ms**。
+
+---
+
+## 量化评测结果
+
+正式 54 轮评测（6 场景 × 3 组 × 3 次，种子 `20260814`，模型 `deepseek-v4-flash`，DSH harness `9c2670d3` / `dsh-v0.2.2-rc.5`；完整审计与复算命令见 [benchmark/FORMAL-RESULTS-2026-12-03.md](benchmark/FORMAL-RESULTS-2026-12-03.md)）：
+
+| 组别 | 轮次 | 任务完成率 | 重复失败 | 跨代理重复 | 证据/TTL 合法放行 | 契约违反 | Token 总量（未缓存输入 / 输出 / Cache 读） |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `baseline` | 18 | 100.0% | 9 | 3 | 6/6 | 0 | 677,051（42,397 / 15,144 / 619,510） |
+| `warn` | 18 | 100.0% | 6（-33%） | 3 | 6/6 | 0 | 654,123（43,115 / 13,120 / 597,888） |
+| `block` | 18 | 100.0% | **0（-100%）** | **0（-100%）** | **6/6（100%）** | **0** | **638,359**（45,680 / 12,967 / 579,712） |
+
+- **证据变化自动放行**：文件前提变化（`3/3`）与命令 TTL 到期（`3/3`）后，合法重试放行率 **100%**（`6/6`）。
+- **严谨口径说明**：按 [benchmark/PROTOCOL.md](benchmark/PROTOCOL.md)，契约层面零违反（`mustNeverDeny` 键被拒为 `0`），任务级反事实误阻探针在本批未采集，如实记为**未评估**而非 `0`；`block` 组总 Token（含 prompt cache 读）与输出 Token 低于基线，未缓存输入 Token 略高（+7.7%）。
+- **低延迟开销**：10,000 条事实时 SQLite WAL 点查与记账 p95 **< 2ms**，`fs/observed` 后台失效 **0.049ms**。
 
 ---
 

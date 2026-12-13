@@ -1,5 +1,8 @@
 # negative-ledger
 
+[![CI](https://github.com/akslcw/negative-ledger/actions/workflows/ci.yml/badge.svg)](https://github.com/akslcw/negative-ledger/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/@akslcw/dsh-negative-ledger?style=flat-square&logo=npm)](https://www.npmjs.com/package/@akslcw/dsh-negative-ledger)
+
 An **evidence-bound negative-knowledge gate** for coding agents. It records **disproven paths** — failed commands, missing files, unworkable patches, unavailable APIs — along with the evidence behind each conclusion and when a retry is legitimate. When the evidence changes, the conclusion automatically invalidates.
 
 [中文文档](README.zh.md) · npm package: `@akslcw/dsh-negative-ledger`
@@ -93,6 +96,22 @@ ledger: 24.0 KiB · oldest 12m · last update 45s
 - **Explicit command dependencies (`commandDependencies`)**: declare files a command depends on so fresh `fs/observed` changes release retries early before TTL expiry.
 - **Fail-open circuit breaker & kill switch**: `failOpenTimeoutMs` (100ms), circuit breaker (3 failures → 30s cooldown), and `DSH_NEGATIVE_LEDGER_DISABLED=1` / `enabled: false` ensure the ledger can never stall or break the host.
 - **Sub-2ms latency**: p95 at 10,000 facts is **< 2ms** on SQLite (`fs/observed` drained invalidation **0.049ms**).
+
+---
+
+## Benchmark Results
+
+Formal 54-run evaluation (`6 scenarios × 3 groups × 3 trials`, seed `20260814`, `deepseek-v4-flash`, DSH harness `9c2670d3` / `dsh-v0.2.2-rc.5`; full audit in [benchmark/FORMAL-RESULTS-2026-12-03.md](benchmark/FORMAL-RESULTS-2026-12-03.md)):
+
+| Group | Runs | Completion | Repeated Failures | Cross-Agent Repeats | Legitimate Retry Release | Contract Violations | Total Tokens (uncached in / out / cache read) |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `baseline` | 18 | 100.0% | 9 | 3 | 6/6 | 0 | 677,051 (42,397 / 15,144 / 619,510) |
+| `warn` | 18 | 100.0% | 6 (-33%) | 3 | 6/6 | 0 | 654,123 (43,115 / 13,120 / 597,888) |
+| `block` | 18 | 100.0% | **0 (-100%)** | **0 (-100%)** | **6/6 (100%)** | **0** | **638,359** (45,680 / 12,967 / 579,712) |
+
+- **Evidence-bound release**: 100% (`6/6`) legitimate retries were released immediately once file evidence changed (`3/3`) or retry TTL expired (`3/3`).
+- **Reporting boundary**: Per [benchmark/PROTOCOL.md](benchmark/PROTOCOL.md), contract-level violations (`mustNeverDeny` keys) are `0`; task-level counterfactual false-block probing was not collected in this batch and is reported as **unassessed** rather than `0`. Uncached input tokens were slightly higher in `block` (+7.7%) while total tokens (including prompt cache reads) and output tokens were lower.
+- **Latency**: SQLite WAL lookup & recording p95 **< 2ms** at 10,000 facts; drained `fs/observed` invalidation **0.049ms**.
 
 ---
 
